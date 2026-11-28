@@ -16,5 +16,27 @@
       ]
     }
   ],
-  "last_run_at": "2026-11-28 20:47:14"
+  "last_run_at": "2026-11-28 20:47:14",
+  "next_scheduled_wakeup": "2026-11-29 03:41:41",
+  "latest_rate_limits": {
+    "found": true,
+    "source_session": "rollout-2026-11-28T20-47-01-01a22268-c4b4-7300-b057-9db8039a241b.jsonl",
+    "plan_type": "plus",
+    "primary_5h": {
+      "raw_used_percent": 100.0,
+      "effective_used_percent": 0.0,
+      "window_minutes": 300,
+      "resets_at_unix": 1795880324,
+      "resets_at_local": "2026-11-28 22:38:44",
+      "already_reset": true
+    },
+    "secondary_weekly": {
+      "raw_used_percent": 17.0,
+      "effective_used_percent": 17.0,
+      "window_minutes": 10080,
+      "resets_at_unix": 1796283575,
+      "resets_at_local": "2026-12-03 14:39:35",
+      "hours_until_reset": 111.96
+    }
+  }
 }
