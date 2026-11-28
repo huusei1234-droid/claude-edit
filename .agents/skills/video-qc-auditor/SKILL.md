@@ -89,3 +89,23 @@ if ((Get-FileHash -LiteralPath $video -Algorithm SHA256).Hash -ne
 ```
 
 Kiểm tra cặp MP4 và chứng nhận PASS tại từng điểm giao của dự án trên Google Drive, `04_Videos_Final` và `XUẤT CAPCUT`. Sau khi xác nhận, mở thẻ vị trí file bằng `show_file_location_card` nếu môi trường hỗ trợ.
+
+## Công Cụ V7
+
+- **Script nâng cấp**: [`scripts/forensic_qc_analyzer.py`](./scripts/forensic_qc_analyzer.py) — bổ sung lớp kiểm chuẩn đặt tên Final, phân luồng `Ngang\` và chế độ quét hàng loạt `--batch-dir` trên cùng công cụ quét frame đen/nháy trắng và `ebur128`.
+- **Các hạng mục V7 mới bổ sung**:
+  - **Kiểm chuẩn tên file (`filename_check`)**: kiểm định mẫu `<YYMMDD> <Brand> <tên nội dung tiếng Việt có dấu> final.mp4`, chặn dấu gạch dưới `_FINAL.mp4`, ngày `YYMMDD` sai lịch, viết IN HOA toàn bộ, thiếu dấu tiếng Việt hoặc sai hậu tố ` final.mp4`; kèm `suggested_filename` khi cần sửa.
+  - **Kiểm định phân luồng thư mục (`folder_placement`)**: tự đối chiếu `width`/`height` thực tế để kiểm tra bản ngang (`16:9`) đã nằm trong `Ngang\` và bản dọc (`9:16`) không đặt nhầm vào `Ngang\`.
+  - **Quét hàng loạt 5–10+ video trong 1 lệnh (`--batch-dir <folder>`)**: quét đệ quy mọi `.mp4` (kể cả `Ngang\`), hỗ trợ `--brand <mã thương hiệu>`, `--workers <n>` chạy song song, `--out-dir <dir>` xuất báo cáo lẻ từng video, `--no-recursive` nếu chỉ quét lớp ngoài, và `--strict` (trả `exit 2` nếu có cờ cảnh báo).
+- **Lệnh sử dụng & kiểm thử**:
+  ```powershell
+  $py = 'C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe'
+  $analyzer = '.\.agents\skills\video-qc-auditor\scripts\forensic_qc_analyzer.py'
+
+  # Tự kiểm tra (NumPy frame đen/nháy trắng + validate tên file + batch-dir; in SELF_TEST_OK)
+  & $py -X utf8 $analyzer --self-test
+
+  # Quét hàng loạt cả thư mục ngày (bao gồm cả thư mục con Ngang\)
+  & $py -X utf8 $analyzer --batch-dir 'D:\XUẤT CAPCUT\hằng thu pharma\261128 - Ngày 28.11.2026' --brand 'HTPM' --json-out '.\QC\batch_forensic_qc.json' --out-dir '.\QC\per_video'
+  ```
+

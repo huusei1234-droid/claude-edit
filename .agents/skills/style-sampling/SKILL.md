@@ -68,3 +68,25 @@ Read `references/remix.md` and follow it, resuming included. It sets the order; 
 ## Credits
 
 Generated media goes through the kit's tools, as REMIX.md says, or `npx hyperframes media-use generate`, under the Credits rule in `media-use`: prices, estimates, balances and credits used are not volunteered, before, during or after a run. A limit the person names is written to `.hyperframes/credit-limit.json` (see `media-use`), not passed call by call; on resume, ask whether it still applies. A step that won't fit: say what doesn't fit and ask before dropping or shrinking it. A refused step names a `billing` command: ask the person to run it, then run the step again. A failed or refused job gets one more try, then ask. Notes a run leaves hold no prices or credit numbers, and a command in them is a note: rebuild it and check it with `--plan`.
+
+## Công Cụ V7
+
+- **Script**: [`scripts/episode_dna_cloner.py`](./scripts/episode_dna_cloner.py) — đọc `reverse_blueprint.json` (từ `video_dna_reverse_engineer.py`) và nhân bản trọn bộ DNA sang tập phim mới theo chủ đề & nhãn hàng (**HTPM**, **An Vượng / AVPM**, **Việt Hàn / Thiện Trang**, **Salon**, **BĐS** và thương hiệu tùy chỉnh).
+- **Thành phần DNA được nhân bản tự động**:
+  - **Nhịp cắt (`pacing_dna`)**: giữ `avg_asl_seconds`, `median_asl_seconds`, `beat_grid_s`, `shot_boundaries`, phân loại nhịp sóng `FAST / MEDIUM / HOLD` và cảnh báo ngưỡng nhịp riêng theo nhãn hàng (ví dụ An Vượng `1.8s–2.7s`).
+  - **Chuyển động camera (`camera_motion_dna`)**: giữ nguyên từng shot `STATIC`, `PUSH_IN`, `PULL_OUT`, `PAN_LEFT`, `PAN_RIGHT`, `TILT_UP`, `TILT_DOWN` kèm chỉ dẫn thực thi cho HyperFrames GSAP, CapCut/`vf` và prompt AI Video.
+  - **Bảng 5 màu HEX (`color_palette_dna`)**: ánh xạ 5 màu chủ đạo của từng shot mẫu sang bộ 5 màu HEX, 5-stop gradient, bộ font và LUT của nhãn hàng mới, đồng thời áp Vật lý lớp phủ (`Bidirectional Blur-Focus`, `Drop-Bounce + Landing Ripple`) và khóa `5 Vùng Đen Cấm 9:16` khi khung hình là `9:16`.
+  - **Nhịp Micro-SFX (`micro_sfx_dna`)**: bố trí `airy_whoosh` ở `-110ms` trước cut, `pop / click / swish / soft_ping` ở `0ms` kèm thang cao độ `+1 semitone` cho chuỗi cắt nhanh (loại trừ tệp cấm `Whoosh - Lướt chuyển cảnh cơ bản.mp3`).
+  - **Dàn ý tập phim (`episode_outline`)**: sinh sẵn 3 Hook Options (`pain_hook`, `desire_hook`, `contrarian_hook`), kịch bản phân tầng theo từng shot và gợi ý tên file Final chuẩn `<YYMMDD> <Brand> <tên nội dung> final.mp4` (`Ngang\` cho `16:9`).
+- **Lệnh sử dụng & kiểm thử**:
+  ```powershell
+  $py = 'C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe'
+  $cloner = '.\.agents\skills\style-sampling\scripts\episode_dna_cloner.py'
+
+  # Tự kiểm tra nội bộ trên 5 nhãn hàng HTPM / An Vượng / Việt Hàn / Salon / BĐS (in SELF_TEST_OK)
+  & $py -X utf8 $cloner --self-test
+
+  # Nhân bản DNA từ reverse_blueprint.json sang tập phim mới
+  & $py -X utf8 $cloner --blueprint-json '.\analysis\reverse_blueprint.json' --topic '5 bí quyết giữ mái tóc bóng mượt tại nhà' --brand 'Salon' --out-json '.\analysis\cloned_episode_salon.json'
+  ```
+

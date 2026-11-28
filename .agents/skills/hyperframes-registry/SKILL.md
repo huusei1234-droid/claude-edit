@@ -71,3 +71,26 @@ Tiers, `dropped` and `unindexed`, stale indexes, offline behaviour: `references/
 ## Contributing
 
 Authoring a new block or component for an upstream PR: `references/contributing.md`, starter templates in `references/templates.md`, quality bar in `references/component-quality-bar.md`.
+
+## Công Cụ V7 — Bộ Tra Cứu Kho Offline 448 Hiệu Ứng (`offline_pack_finder.py`)
+
+Công cụ `scripts/offline_pack_finder.py` quét trực tiếp kho offline tại `C:\AI\full studio\BO_KIEN_THUC_TVC_AI_PORTABLE\03_TAI_NGUYEN_DUNG_CHUNG\fcp_hyperframes_pack` (`fcp_pack_manifest.json` + `registry_metadata/`, gồm **`448` items**: `210` blocks, `238` components chia 9 nhóm; kèm bản sao dự phòng `scripts/offline_pack_catalog_snapshot.json` và danh mục nhúng sẵn trong script khi chạy trên máy chưa tải pack).
+
+- **Tìm Top 5 hiệu ứng theo mô tả tiếng Việt hoặc tiếng Anh**:
+  ```powershell
+  C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe -X utf8 "C:\AI\full studio\.agents\skills\hyperframes-registry\scripts\offline_pack_finder.py" --query "chữ vàng ánh kim quét sáng cho cảnh hook TVC" --top 5
+  ```
+- **Gợi ý nhanh theo preset cảnh TVC / Talking-Head (`--scene`) & khung hình (`--orientation`)**:
+  ```powershell
+  C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe -X utf8 "C:\AI\full studio\.agents\skills\hyperframes-registry\scripts\offline_pack_finder.py" --scene product --orientation vertical --top 5
+  ```
+- **Lọc theo 1 trong 9 nhóm (`--category 01..09` hoặc alias `glass`, `3d`, `lower-third`, `chart`...) & xem toàn bộ danh mục**:
+  ```powershell
+  C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe -X utf8 "C:\AI\full studio\.agents\skills\hyperframes-registry\scripts\offline_pack_finder.py" --query "thẻ kính" --category 02 --top 5
+  C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe -X utf8 "C:\AI\full studio\.agents\skills\hyperframes-registry\scripts\offline_pack_finder.py" --list-categories
+  ```
+- **Chạy kiểm thử tự động (`--self-test`)**:
+  ```powershell
+  C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe -X utf8 "C:\AI\full studio\.agents\skills\hyperframes-registry\scripts\offline_pack_finder.py" --self-test
+  ```
+- Kết quả trả về kèm sẵn lệnh `copy_fcp_effect.py` để chép ngay các hiệu ứng gợi ý cùng dependencies vào dự án HyperFrames mà không cần Internet.

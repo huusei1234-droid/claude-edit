@@ -114,3 +114,20 @@ For Remotion license information, FAQs, terms, or buying a license, load [Remoti
 ## Upgrading
 
 To upgrade Remotion, related packages, compatible Mediabunny packages, and installed Remotion Agent Skills, load [Remotion Upgrade](./remotion-upgrade/REFERENCE.md).
+
+## Công Cụ V7
+
+- **Script**: [`scripts/remotion_safezone_scaffold.py`](./scripts/remotion_safezone_scaffold.py) — sinh component Remotion `.tsx` chuẩn `1080×1920 @ 30fps`, **khóa cứng 5 Vùng Đen Cấm TikTok/Reels** (`Y ∈ [250..1545]`, khi `Y >= 860` giữ `X ∈ [54..884]`, nửa trên giữ `X ∈ [54..1024]`).
+- **Hiệu ứng tích hợp sẵn**:
+  - `useBlurFocus(inFrame, outFrame)`: **Bidirectional Blur-Focus** (`blur(18px→0) + scale(0.92→1.0)` trong 8f, thoát `blur(0→14px) + opacity(1→0)` trong 6f).
+  - `useDropBounce(startFrame)` + `<LandingRipple />`: **Drop-Bounce** (overshoot `~6%`) + vòng sóng elip chạm đáy đúng `landFrame`.
+  - `<SpecularGradientText />`: chữ **5-stop Specular Gradient** 2 lớp tách viền (`.grad-back` + `.grad-front` + `.grad-sheen`), chừa đệm dấu tiếng Việt.
+- **Lệnh sử dụng & kiểm thử**:
+  ```bash
+  # Sinh component theo preset (dark-cyber | luxury-gold | pastel-saas)
+  python -X utf8 scripts/remotion_safezone_scaffold.py --comp-name HtpmHook --preset luxury-gold --out-dir ./src
+
+  # Kiểm thử nội bộ (in SELF_TEST_OK)
+  python -X utf8 scripts/remotion_safezone_scaffold.py --self-test
+  ```
+

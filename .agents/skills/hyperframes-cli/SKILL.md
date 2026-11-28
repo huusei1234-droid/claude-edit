@@ -101,3 +101,27 @@ Read the row before running its command.
 | `info`, `upgrade`, `compositions`, `timeline`, `docs`, `usage`, telemetry | `references/upgrade-info-misc.md` |
 | `--strict` flags, run ids, `clean`, shader lint, JSON paths | `references/conventions.md` |
 | `keyframes` | `../hyperframes/references/motion.md` (Seeing motion) |
+
+## Công Cụ V7 — Render Pre-flight Checker
+
+Script: `scripts/hyperframes_render_preflight.py` (Python 3.11, UTF-8)
+
+Chạy **trước khi render** để phát hiện sớm lỗi tốn thời gian:
+
+| Kiểm tra | Mô tả |
+| --- | --- |
+| (a) FPS / Duration | Xác nhận `data-fps`, `data-duration` hợp lệ trong `index.html`; cảnh báo nếu khác `--fps` / `--width` / `--height` yêu cầu |
+| (b) Font tiếng Việt | Phát hiện `@font-face` thiếu file hoặc thiếu dấu từ kho `fonts_tvc_vi` |
+| (c) Asset đứt link | Quét `src="..."` / `href="..."` tìm file bị mất |
+| (d) Safe-zone 9:16 | Cảnh báo vùng cấm TikTok/Reels + kiểm tra dung lượng ổ cứng trống |
+
+```bash
+# Kiểm tra dự án trước khi render
+python scripts/hyperframes_render_preflight.py --project-dir ./my-project --fps 30 --width 1080 --height 1920
+
+# Xuất JSON
+python scripts/hyperframes_render_preflight.py --project-dir ./my-project --json
+
+# Self-test
+python scripts/hyperframes_render_preflight.py --self-test
+```

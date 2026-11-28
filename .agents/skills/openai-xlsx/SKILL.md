@@ -462,3 +462,23 @@ Revenue falls because the growth assumption is negative in :codex-file-citation{
 - For attachment references, include only the file/section/table details needed to locate supporting data. Do not paste large PDF excerpts unless requested.
 - Bundled Python libraries available in the bundled runtime environment for extraction/analysis include `pandas`, `numpy`, `pypdf`, `python-docx`, and `reportlab`. You may read/extract in separate scripts if needed.
 - Bundled JS libraries available for document/PDF work include `docx`, `pdf-lib`, and `pdfjs-dist`.
+
+---
+
+## Công Cụ Studio V7
+
+### `scripts/studio_kpi_financial_sheet.py` — Xuất Bảng Tính Ngân Sách Ads, ROAS, Tồn Kho SKU & Lịch Sản Xuất Video
+Công cụ dòng lệnh Python 3.11 (UTF-8) dựng tự động bộ bảng tính điều hành 4 sheet chuẩn tiếng Việt cho Agency / AI Full Studio (`Tong_Quan_KPI`, `Ngan_Sach_Ads_ROAS`, `Ton_Kho_SKU`, `Lich_San_Xuat_Video`):
+- **Định dạng chuẩn Việt Nam & Freeze Panes**: Đóng băng dòng tiêu đề trên toàn bộ 4 sheet, định dạng tiền tệ VNĐ (`#,##0" ₫"`), tỷ lệ `%`, `ROAS (0.00"x")`, ngày giao `dd/mm/yyyy` kèm biểu đồ cột so sánh Chi phí & Doanh thu theo kênh.
+- **100% công thức Excel động**: Toàn bộ KPI tổng quan, ROAS, CPA, biên lợi nhuận, giá trị tồn kho, số ngày đủ bán (DOS), cảnh báo nhập hàng và tiến độ QC Video đều tính bằng công thức động (`=SUM(...)`, `=IFERROR(...)`, `=COUNTIF(...)`, `=SUMIF(...)`, `=COUNTA(...)`, `=AVERAGE(...)`, `=ROUNDUP(...)`).
+- **Dự phòng SpreadsheetML hợp lệ**: Ưu tiên `openpyxl` xuất `.xlsx` chuẩn; tự động chuyển sang SpreadsheetML 2003 XML hợp lệ (kèm chuyển đổi công thức A1 → R1C1 và khóa dòng tiêu đề) nếu môi trường chưa cài `openpyxl`.
+
+**Lệnh sử dụng nhanh:**
+```powershell
+# Chạy tự kiểm thử (kiểm tra cả openpyxl .xlsx lẫn fallback SpreadsheetML XML)
+& "C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe" -X utf8 "C:\AI\full studio\.agents\skills\openai-xlsx\scripts\studio_kpi_financial_sheet.py" --self-test
+
+# Xuất bảng tính từ JSON chiến dịch thực tế
+& "C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe" -X utf8 "C:\AI\full studio\.agents\skills\openai-xlsx\scripts\studio_kpi_financial_sheet.py" --input-json "campaign_kpi.json" --out-xlsx "261128_Ke_Hoach_Ads_ROAS_SKU_Video.xlsx"
+```
+

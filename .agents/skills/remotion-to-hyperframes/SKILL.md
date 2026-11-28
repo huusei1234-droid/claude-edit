@@ -49,3 +49,30 @@ Keep the code and let HyperFrames own the clock: it draws the frame for the time
 `<video class="clip" data-has-audio="true" src="assets/x.mp4" ...>`, or `muted` when it is silent. Nothing else is needed.
 
 In the final message, list each imported part with its level, what a person can change in Studio, and how the frame-by-frame comparison came out.
+
+## Công Cụ V7 — TSX → HyperFrames Mapper
+
+Script: `scripts/tsx_to_hf_mapper.py` (Python 3.11, UTF-8)
+
+Phân tích file `.tsx` Remotion và **ánh xạ tự động** sang khung xương HTML/GSAP `data-timeline` của HyperFrames:
+
+| Remotion construct | HyperFrames output |
+| --- | --- |
+| `<Sequence from={f} durationInFrames={d}>` | `<div class="clip" data-start="..." data-duration="...">` |
+| `<AbsoluteFill>` | `<div style="position:absolute;inset:0">` |
+| `spring({frame, fps})` | `gsap.from` with `elastic.out` ease |
+| `interpolate(frame, [...], [...])` | `gsap.fromTo` keyframes |
+| `<Audio src="..."/>` | `<audio data-has-audio="true">` |
+| `<Video>` / `<OffthreadVideo>` | `<video>` clip |
+| `staticFile('x')` | `assets/x` path |
+
+```bash
+# Chuyển đổi file TSX → HTML
+python scripts/tsx_to_hf_mapper.py --tsx Composition.tsx --out-html index.html
+
+# Xuất parse result JSON
+python scripts/tsx_to_hf_mapper.py --tsx Composition.tsx --json
+
+# Self-test
+python scripts/tsx_to_hf_mapper.py --self-test
+```

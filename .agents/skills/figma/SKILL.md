@@ -55,3 +55,18 @@ Two frames holding the same element describe that element's state through time: 
 6. Stills are the fallback, only for frames with no shared elements.
 
 Never leave a Figma URL in the composition.
+
+## Công Cụ V7 (`scripts/figma_tokens_to_brandkit.py`)
+
+Chuyển đổi Figma Design Tokens JSON (hỗ trợ W3C DTCG `$value`/`$type`, Tokens Studio `value`/`type` kèm tham chiếu `{group.token}`, Figma REST Variables API `{r,g,b,a}` và JSON bảng màu phẳng) sang bộ Brand Kit chuẩn Studio:
+
+1. **`brand_guidelines.json`**: Phân loại tự động `palette` (`primary`, `secondary`, `accent_gold`, `background`, `text_primary`, `text_on_primary`), font khuyến nghị, toàn bộ tokens đã phân giải, `gradient_presets` và bảng kiểm toán tương phản WCAG 2.1 (`contrast_audit` + `warnings`).
+2. **`brand-tokens.css`**: Khai báo biến CSS `:root`, tự động tính dải **`5-stop Silk Gradient`** (từ màu chủ đạo) và **`5-stop Gold Gradient`**, kèm bộ class 2 tầng chống lẹm viền Zero-Stroke-Loss (`.grad-wrap`, `.grad-back`, `.grad-front`, `.grad-brand-silk`, `.grad-brand-gold`) và cảnh báo ngay khi chữ hoặc điểm dừng gradient có độ tương phản thấp (`< 3.0:1` / `< 4.5:1`).
+
+```powershell
+# Chuyển Figma tokens sang Brand Kit
+C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe -X utf8 "C:\AI\full studio\.agents\skills\figma\scripts\figma_tokens_to_brandkit.py" --tokens-json figma-tokens.json --brand-name "Tên Thương Hiệu" --out-dir .\brand_kit
+
+# Tự kiểm thử nội bộ (in SELF_TEST_OK)
+C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe -X utf8 "C:\AI\full studio\.agents\skills\figma\scripts\figma_tokens_to_brandkit.py" --self-test
+```

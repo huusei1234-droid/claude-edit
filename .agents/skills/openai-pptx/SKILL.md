@@ -274,3 +274,25 @@ The review of :codex-file-citation{path="<returned artifactRef>" mode="live" art
 ```
 
 Say you checked the deck in PowerPoint only if you opened and inspected it there.
+
+## Công Cụ Studio V7
+
+- **Script**: [`scripts/campaign_storyboard_pptx_builder.py`](./scripts/campaign_storyboard_pptx_builder.py) (Python 3.11, UTF-8)
+- **Chức năng**: Tạo bộ slide thuyết trình chiến dịch PowerPoint `.pptx` tỷ lệ 16:9 chuẩn Studio (mở trực tiếp trên Microsoft PowerPoint và Google Slides):
+  - **Slide Cover**: Tiêu đề chiến dịch, thương hiệu, khách hàng, ngày lập và thông số Master.
+  - **Slide Mục tiêu & Hook 3 Tầng**: Mục tiêu chiến dịch và 3 thẻ Hook phân tách màu (`Pain` / `Desire` / `Contrarian`) kèm insight thị trường.
+  - **Slide Storyboard Phân cảnh TVC/Phim**: Bảng phân cảnh 4 cột (`Cảnh`, `Thời gian`, `Hình ảnh & Góc máy`, `Lời thoại & Micro-SFX`), tự động tách trang khi có nhiều hơn 5 cảnh.
+  - **Slide KPI Dự kiến**: Lưới thẻ KPI hiển thị chỉ số, mục tiêu và kênh triển khai (tự động phân trang mỗi 6 thẻ).
+- **Cơ chế kép**: Tự động dùng `python-pptx` nếu có sẵn, hoặc xuất trực tiếp gói OOXML `.pptx` zip chuẩn ECMA-376 (kèm bảng `<a:tbl>` gốc và shape thẻ) không cần thư viện ngoài.
+- **Lệnh sử dụng & tự kiểm thử**:
+  ```powershell
+  $py = 'C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe'
+  $builder = '.\.agents\skills\openai-pptx\scripts\campaign_storyboard_pptx_builder.py'
+
+  # Tự kiểm thử tạo .pptx cả 2 engine (python-pptx + pure-OOXML) và kiểm tra XML/zip (in SELF_TEST_OK)
+  & $py -X utf8 $builder --self-test
+
+  # Sinh file .pptx từ file JSON đặc tả chiến dịch
+  & $py -X utf8 $builder --spec-json '.\campaign_spec.json' --out-pptx '.\output\Campaign_Storyboard.pptx'
+  ```
+

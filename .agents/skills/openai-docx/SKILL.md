@@ -545,3 +545,25 @@ The rollout depends on security approval, as described in :codex-file-citation{p
 ```
 
 Document locators support only `page_number`; otherwise use a plain source citation. Do not guess or add object, label, paragraph, table, or cell IDs.
+
+## Công Cụ Studio V7
+
+- **Script**: [`scripts/client_contract_and_script_docx.py`](./scripts/client_contract_and_script_docx.py) (Python 3.11, UTF-8)
+- **Chức năng**: Tạo hồ sơ Word `.docx` trọn bộ chuẩn Studio tiếng Việt có dấu (mở trực tiếp trên Microsoft Word và Google Docs):
+  - Trang bìa dự án (tên chiến dịch, khách hàng, đạo diễn, thông số Master).
+  - **Phần 1 — Kịch bản Quay Dựng 3 Cột**: `Cảnh` | `Hình ảnh & Góc máy` | `Lời thoại & Micro-SFX` (lặp tiêu đề bảng khi sang trang, viền `#D9D9D9`, font `Arial` hỗ trợ đầy đủ dấu tiếng Việt).
+  - **Phần 2 — Đề xuất Báo giá**: bảng chi tiết đơn giá, số lượng, thành tiền VNĐ, VAT tự động tính tổng và ghi chú thanh toán.
+  - **Phần 3 — Hợp đồng Dịch vụ Sản xuất Video**: thông tin Bên A / Bên B, Điều 1–6 và bảng ký tên hai bên.
+- **Cơ chế kép**: Tự động dùng `python-docx` nếu có sẵn, hoặc xuất trực tiếp gói OOXML `.docx` zip chuẩn ECMA-376 không cần thư viện ngoài.
+- **Lệnh sử dụng & tự kiểm thử**:
+  ```powershell
+  $py = 'C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe'
+  $builder = '.\.agents\skills\openai-docx\scripts\client_contract_and_script_docx.py'
+
+  # Tự kiểm thử tạo .docx cả 2 engine (python-docx + pure-OOXML) và kiểm tra XML/zip (in SELF_TEST_OK)
+  & $py -X utf8 $builder --self-test
+
+  # Sinh file .docx từ file JSON đặc tả
+  & $py -X utf8 $builder --spec-json '.\project_spec.json' --out-docx '.\output\Hop_Dong_Va_Kich_Ban.docx'
+  ```
+

@@ -62,3 +62,25 @@ A slideshow is a normal composition (the `/hyperframes` contract applies) plus o
 - The project's root `index.html` should open as a working deck: `<hyperframes-slideshow>` around `<hyperframes-player src="…">`, with the raw composition in a subfolder if needed. The component owns Present (P), Prev/Next, the counter, global mute, fullscreen, swipe, hotspots, presenter notes (editable, kept per deck) and stopping media on slide exit. Don't build your own versions of any of these.
 - Screen sharing: in Google Meet share the audience **tab**, which keeps rendering in the background. In Zoom drag the audience tab into its own window and share that; a fully covered window freezes.
 - A deck opened from the bare player bundle without `present` needs workarounds: `references/standalone-harness.md`.
+
+## Công Cụ V7 — Xuất Bộ Slide Thuyết Trình Khách Hàng (`agency_pitch_deck_builder.py`)
+
+Khi cần bàn giao nhanh bộ Slide HTML thuyết trình chiến dịch cho khách hàng (chạy trực tiếp offline bằng 1 file `.html` duy nhất, không cần server hoặc `hyperframes present`), sử dụng `scripts/agency_pitch_deck_builder.py`:
+
+- **Xuất HTML Pitch Deck từ file JSON kịch bản**:
+  ```powershell
+  C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe -X utf8 "C:\AI\full studio\.agents\skills\slideshow\scripts\agency_pitch_deck_builder.py" --spec-json pitch_spec.json --out-html pitch_deck.html
+  ```
+- **Tạo nhanh file JSON mẫu để điền nội dung**:
+  ```powershell
+  C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe -X utf8 "C:\AI\full studio\.agents\skills\slideshow\scripts\agency_pitch_deck_builder.py" --write-sample-spec sample_pitch.json
+  ```
+- **Chạy kiểm thử tự động (`--self-test`)**:
+  ```powershell
+  C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe -X utf8 "C:\AI\full studio\.agents\skills\slideshow\scripts\agency_pitch_deck_builder.py" --self-test
+  ```
+- **Tính năng tích hợp sẵn trong file HTML xuất ra**:
+  - Chuyển slide bằng phím mũi tên (`←`/`→`/`↑`/`↓`), `Space` (`Shift+Space` lùi), `Home`/`End` hoặc vuốt chạm; thanh tiến trình mượt ở mép trên cùng.
+  - Ngăn kéo **Speaker Notes** bật/tắt bằng phím `S` (lưu ghi chú chỉnh sửa theo từng slide vào `localStorage`, hiển thị thời lượng gợi ý và tên slide kế tiếp).
+  - Nhúng video `<video controls>` hỗ trợ cả khung ngang `16:9` lẫn khung dọc Reels `9:16`, tự động tạm dừng mọi video/audio khi rời slide.
+  - Hỗ trợ 8 layout Agency (`hero`, `metrics`, `hooks`, `video`, `split`, `timeline`, `table`, `cta`) và 3 giao diện (`obsidian-gold`, `emerald-pharma`, `ivory-editorial`), kèm chế độ lưới tổng quan (`G`) và toàn màn hình (`F`).

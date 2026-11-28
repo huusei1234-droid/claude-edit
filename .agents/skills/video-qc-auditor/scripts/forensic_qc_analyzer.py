@@ -1,19 +1,31 @@
 #!/usr/bin/env python3
-"""Quét kỹ thuật từng frame và xuất báo cáo JSON cho kiểm duyệt video V6."""
+# -*- coding: utf-8 -*-
+"""Quét kỹ thuật từng frame, kiểm chuẩn tên file Final và hỗ trợ quét hàng loạt --batch-dir cho kiểm duyệt video V6/V7."""
+
+from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+import datetime
 from fractions import Fraction
 from itertools import groupby
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 import cv2
 import numpy as np
+
+
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors=_stream.errors)
 
 
 BLACK_MAX = 18
@@ -26,6 +38,7 @@ BAR_MIN_PX = 2
 BAR_TOLERANCE_PX = 2
 SIDES = ("top", "bottom", "left", "right")
 VERTICAL_SIZE = (1080, 1920)
+AV_SYNC_MAX_DELTA_S = 0.12
 
 # [x1, y1, x2, y2), theo mặt nạ audit_rgba_overlay_safe_zone.
 ZONES = {
@@ -35,6 +48,246 @@ ZONES = {
     "upper_right": (1024, 0, 1080, 860),
     "lower_right": (884, 860, 1080, 1545),
 }
+
+BRAND_ALIAS_MAP: dict[str, str] = {
+    "htpm": "HTPM",
+    "hang thu": "HTPM",
+    "hang thu pharma": "HTPM",
+    "avpm": "AVPM",
+    "an vuong": "AVPM",
+    "an vuong pharma": "AVPM",
+    "bojomi": "BOJOMI",
+    "k4": "K4",
+    "me chong nang dau": "K4",
+    "k5": "K5",
+    "phim an vuong": "K5",
+    "f20": "F20",
+    "skanest": "F20",
+    "feelchicken": "Feel Chicken",
+    "feel chicken": "Feel Chicken",
+    "ms_noithat": "MS Nội Thất",
+    "ms noithat": "MS Nội Thất",
+    "ms noi that": "MS Nội Thất",
+    "viethan": "Việt Hàn",
+    "viet han": "Việt Hàn",
+    "kih": "Việt Hàn",
+    "thientrang": "Thiện Trang",
+    "thien trang": "Thiện Trang",
+    "salon": "Salon",
+    "win hair": "Salon",
+    "win hair salon": "Salon",
+    "spa": "Salon",
+    "bds": "BĐS",
+    "bat dong san": "BĐS",
+    "podcast": "BĐS",
+    "podcast bds": "BĐS",
+}
+
+KNOWN_BRAND_PREFIXES: tuple[str, ...] = tuple(
+    sorted(set(BRAND_ALIAS_MAP.values()), key=len, reverse=True)
+)
+
+VIETNAMESE_DIACRITIC_CHARS = frozenset(
+    "àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩị"
+    "òóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ"
+    "ÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬĐÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊ"
+    "ÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴ"
+)
+
+
+def _strip_accents_lower(text: str) -> str:
+    nfkd = unicodedata.normalize("NFKD", text.replace("đ", "d").replace("Đ", "D"))
+    cleaned = "".join(ch for ch in nfkd if not unicodedata.combining(ch))
+    return re.sub(r"[\s_\-]+", " ", cleaned).strip().lower()
+
+
+def resolve_brand_prefix(brand_input: str | None) -> str | None:
+    if not brand_input:
+        return None
+    raw = unicodedata.normalize("NFC", brand_input).strip()
+    if not raw:
+        return None
+    norm = _strip_accents_lower(raw)
+    return BRAND_ALIAS_MAP.get(norm, raw)
+
+
+def has_vietnamese_diacritics(text: str) -> bool:
+    nfc = unicodedata.normalize("NFC", text)
+    return any(ch in VIETNAMESE_DIACRITIC_CHARS for ch in nfc)
+
+
+def _suggest_final_filename(raw_name: str, brand_prefix: str | None) -> str:
+    stem = unicodedata.normalize("NFC", Path(raw_name).stem)
+    brand = brand_prefix or "HTPM"
+    m_date = re.match(r"^(\d{6})[\s_-]+(.*)$", stem)
+    if m_date:
+        yymmdd = m_date.group(1)
+        rest = m_date.group(2)
+    else:
+        yymmdd = datetime.date.today().strftime("%y%m%d")
+        rest = stem
+    rest = re.sub(r"[_-]+", " ", rest).strip()
+    rest = re.sub(r"\s+final$", "", rest, flags=re.IGNORECASE).strip()
+    if rest.lower().startswith(brand.lower() + " "):
+        rest = rest[len(brand):].strip()
+    if rest and len([c for c in rest if c.isalpha()]) >= 6 and rest.isupper():
+        rest = rest.lower()
+    rest = re.sub(r"\s+", " ", rest) or "tên nội dung tiếng Việt có dấu"
+    return f"{yymmdd} {brand} {rest} final.mp4"
+
+
+def validate_final_filename(video: Path, expected_brand: str | None = None) -> dict:
+    """Kiểm tra chuẩn đặt tên: `<YYMMDD> <Brand> <tên nội dung tiếng Việt có dấu> final.mp4`."""
+    name = unicodedata.normalize("NFC", video.name)
+    resolved_brand = resolve_brand_prefix(expected_brand)
+    issues: list[dict[str, str]] = []
+    parsed_yymmdd: str | None = None
+    detected_brand: str | None = None
+    title = ""
+
+    def add_issue(code: str, message: str) -> None:
+        issues.append({"code": code, "message": message})
+
+    if not name.endswith(".mp4"):
+        if name.lower().endswith(".mp4"):
+            add_issue(
+                "FILENAME_UPPERCASE_EXT",
+                f"Đuôi tệp phải là chữ thường '.mp4' (hiện tại: '{Path(name).suffix}').",
+            )
+        else:
+            add_issue("FILENAME_NOT_MP4", f"Tệp '{name}' không có phần mở rộng '.mp4'.")
+
+    if "_" in name or re.search(r"_final\.mp4$", name, re.IGNORECASE):
+        add_issue(
+            "FILENAME_UNDERSCORE_FORBIDDEN",
+            "Cấm dùng dấu gạch dưới '_' hoặc hậu tố '_FINAL.mp4'; bắt buộc khoảng trắng và ' final.mp4'.",
+        )
+
+    if "  " in name:
+        add_issue("FILENAME_DOUBLE_SPACES", "Tên tệp chứa nhiều khoảng trắng liên tiếp.")
+
+    m_date = re.match(r"^(\d{6}) (.+)$", name)
+    if not m_date:
+        add_issue(
+            "FILENAME_INVALID_DATE_PREFIX",
+            "Thiếu tiền tố ngày 6 chữ số '<YYMMDD> ' ở đầu tên tệp (ví dụ: '261128 HTPM 5 sản phẩm tuổi 25 final.mp4').",
+        )
+        return {
+            "filename": name,
+            "valid": False,
+            "yymmdd": None,
+            "brand": None,
+            "expected_brand": resolved_brand,
+            "title": "",
+            "issues": issues,
+            "suggested_filename": _suggest_final_filename(name, resolved_brand),
+        }
+
+    yymmdd = m_date.group(1)
+    after_date = m_date.group(2)
+    try:
+        datetime.datetime.strptime("20" + yymmdd, "%Y%m%d")
+        parsed_yymmdd = yymmdd
+    except ValueError:
+        add_issue(
+            "FILENAME_INVALID_CALENDAR_DATE",
+            f"Tiền tố ngày '{yymmdd}' không phải ngày lịch hợp lệ (YYMMDD).",
+        )
+
+    if not after_date.endswith(" final.mp4"):
+        add_issue(
+            "FILENAME_INVALID_FINAL_SUFFIX",
+            "Tên tệp phải kết thúc chính xác bằng ' final.mp4' (chữ thường, có 1 khoảng trắng trước 'final.mp4').",
+        )
+        body = re.sub(r"[\s_]+final\.mp4$", "", after_date, flags=re.IGNORECASE)
+        body = re.sub(r"\.mp4$", "", body, flags=re.IGNORECASE).strip()
+    else:
+        body = after_date[: -len(" final.mp4")]
+
+    if resolved_brand:
+        if body.startswith(resolved_brand + " "):
+            detected_brand = resolved_brand
+            title = body[len(resolved_brand) + 1:].strip()
+        elif body.lower().startswith(resolved_brand.lower() + " "):
+            actual_tok = body[: len(resolved_brand)]
+            detected_brand = actual_tok
+            title = body[len(resolved_brand) + 1:].strip()
+            add_issue(
+                "FILENAME_BRAND_CASING_MISMATCH",
+                f"Viết hoa/thường mã thương hiệu chưa chuẩn: '{actual_tok}' (chuẩn: '{resolved_brand}').",
+            )
+        else:
+            add_issue(
+                "FILENAME_BRAND_MISMATCH",
+                f"Tên tệp không bắt đầu bằng mã thương hiệu '{resolved_brand}' sau '{yymmdd} '.",
+            )
+            title = body
+    else:
+        matched_known = None
+        for known in KNOWN_BRAND_PREFIXES:
+            if body.startswith(known + " "):
+                matched_known = known
+                title = body[len(known) + 1:].strip()
+                break
+        if matched_known:
+            detected_brand = matched_known
+        else:
+            parts = body.split(" ", 1)
+            if len(parts) == 2 and parts[0]:
+                detected_brand = parts[0]
+                title = parts[1].strip()
+            else:
+                add_issue(
+                    "FILENAME_MISSING_BRAND_OR_TITLE",
+                    "Không tách được cặp '<Brand> <tên nội dung>' sau tiền tố ngày YYMMDD.",
+                )
+                title = body
+
+    if len(title) < 3:
+        add_issue("FILENAME_EMPTY_TITLE", "Phần tên nội dung tiếng Việt quá ngắn hoặc bị trống.")
+    else:
+        alpha_chars = [c for c in title if c.isalpha()]
+        if len(alpha_chars) >= 6 and all(c.isupper() for c in alpha_chars):
+            add_issue(
+                "FILENAME_ALL_CAPS_TITLE",
+                f"Phần tên nội dung '{title}' đang viết IN HOA TOÀN BỘ; phải viết tự nhiên có dấu.",
+            )
+        if not has_vietnamese_diacritics(title):
+            add_issue(
+                "FILENAME_NO_VIETNAMESE_DIACRITICS",
+                f"Phần tên nội dung '{title}' không có dấu tiếng Việt; bắt buộc đặt tên tiếng Việt có dấu.",
+            )
+
+    valid = not issues
+    return {
+        "filename": name,
+        "valid": valid,
+        "yymmdd": parsed_yymmdd,
+        "brand": detected_brand,
+        "expected_brand": resolved_brand,
+        "title": title,
+        "issues": issues,
+        "suggested_filename": None if valid else _suggest_final_filename(name, resolved_brand or detected_brand),
+    }
+
+
+def check_folder_placement(video: Path, width: int, height: int) -> dict:
+    """Kiểm tra phân luồng thư mục Ngang\\ đối với video 16:9 và 9:16."""
+    orientation = "horizontal" if width > height else ("vertical" if height > width else "square")
+    parent_name = video.parent.name
+    inside_ngang = parent_name.casefold() == "ngang"
+    issue: str | None = None
+    if orientation == "horizontal" and not inside_ngang:
+        issue = "HORIZONTAL_OUTSIDE_NGANG_DIR"
+    elif orientation == "vertical" and inside_ngang:
+        issue = "VERTICAL_INSIDE_NGANG_DIR"
+    return {
+        "orientation": orientation,
+        "parent_dir_name": parent_name,
+        "inside_ngang_dir": inside_ngang,
+        "ngang_rule_ok": issue is None,
+        "issue": issue,
+    }
 
 
 def run_tool(command: list[str]) -> subprocess.CompletedProcess:
@@ -320,7 +573,7 @@ def bar_ranges(widths: tuple, times: list[float], video_end: float) -> list[dict
     return ranges
 
 
-def analyze(video: Path) -> dict:
+def analyze(video: Path, expected_brand: str | None = None) -> dict:
     picture, sound, (width, height) = probe(video)
     video_duration = stream_duration(video, picture)
     audio_duration = stream_duration(video, sound) if sound else None
@@ -348,6 +601,8 @@ def analyze(video: Path) -> dict:
     return {
         "schema_version": 6,
         "video_path": str(video),
+        "filename_check": validate_final_filename(video, expected_brand=expected_brand),
+        "folder_placement": check_folder_placement(video, width, height),
         "width": width,
         "height": height,
         "fps": fps,
@@ -372,6 +627,198 @@ def analyze(video: Path) -> dict:
             "applicable": bool(zones),
             "zones": {name: zone.report(times) for name, zone in zones.items()},
         },
+    }
+
+
+def extract_qc_flags(report: dict) -> list[str]:
+    flags: list[str] = []
+    fn_check = report.get("filename_check") or {}
+    if not fn_check.get("valid", True):
+        flags.append("FILENAME_INVALID")
+    placement = report.get("folder_placement") or {}
+    if placement and not placement.get("ngang_rule_ok", True):
+        flags.append(placement.get("issue") or "NGANG_PLACEMENT_ERROR")
+
+    flashes = report.get("boundary_flash_events") or []
+    flash_kinds = {ev.get("kind") for ev in flashes}
+    if "black" in flash_kinds:
+        flags.append("BOUNDARY_FLASH_BLACK")
+    if "white" in flash_kinds:
+        flags.append("BOUNDARY_FLASH_WHITE")
+
+    blanks = report.get("blank_frame_ranges") or []
+    blank_kinds = {ev.get("kind") for ev in blanks}
+    if "black" in blank_kinds:
+        flags.append("BLANK_FRAMES_BLACK")
+    if "white" in blank_kinds:
+        flags.append("BLANK_FRAMES_WHITE")
+
+    if (report.get("letterbox") or {}).get("present"):
+        flags.append("LETTERBOX_BARS")
+    if (report.get("pillarbox") or {}).get("present"):
+        flags.append("PILLARBOX_BARS")
+
+    audio_status = (report.get("audio") or {}).get("status")
+    if audio_status in ("no_audio", "silent"):
+        flags.append(f"AUDIO_{audio_status.upper()}")
+
+    av_delta = report.get("av_delta_s")
+    if av_delta is not None and av_delta > AV_SYNC_MAX_DELTA_S:
+        flags.append("AV_SYNC_DRIFT_GT_120MS")
+    return flags
+
+
+def discover_batch_videos(batch_dir: Path, recursive: bool = True) -> list[Path]:
+    iterator = batch_dir.rglob("*") if recursive else batch_dir.iterdir()
+    seen: set[Path] = set()
+    videos: list[Path] = []
+    for candidate in iterator:
+        if not candidate.is_file():
+            continue
+        if candidate.name.startswith("."):
+            continue
+        if candidate.suffix.lower() != ".mp4":
+            continue
+        resolved = candidate.resolve()
+        if resolved not in seen:
+            seen.add(resolved)
+            videos.append(resolved)
+    videos.sort(key=lambda p: str(p.relative_to(batch_dir.resolve())).casefold())
+    return videos
+
+
+def analyze_batch(
+    batch_dir: Path,
+    expected_brand: str | None = None,
+    recursive: bool = True,
+    workers: int = 2,
+    per_video_out_dir: Path | None = None,
+    analyzer_fn=None,
+) -> dict:
+    resolved_dir = batch_dir.resolve()
+    videos = discover_batch_videos(resolved_dir, recursive=recursive)
+    if not videos:
+        raise ValueError(f"Không tìm thấy tệp .mp4 nào trong thư mục: {resolved_dir}")
+
+    run_one = analyzer_fn or (lambda p: analyze(p, expected_brand=expected_brand))
+    worker_count = max(1, min(8, workers, len(videos)))
+
+    ordered_reports: list[tuple[Path, dict | None, str | None]] = []
+    if worker_count == 1 or len(videos) == 1:
+        for video in videos:
+            try:
+                ordered_reports.append((video, run_one(video), None))
+            except Exception as exc:
+                ordered_reports.append((video, None, str(exc)))
+    else:
+        with ThreadPoolExecutor(max_workers=worker_count) as pool:
+            futures = {pool.submit(run_one, video): video for video in videos}
+            by_path: dict[Path, tuple[dict | None, str | None]] = {}
+            for future, video in futures.items():
+                try:
+                    by_path[video] = (future.result(), None)
+                except Exception as exc:
+                    by_path[video] = (None, str(exc))
+            for video in videos:
+                rep, err = by_path[video]
+                ordered_reports.append((video, rep, err))
+
+    if per_video_out_dir is not None:
+        per_video_out_dir.mkdir(parents=True, exist_ok=True)
+
+    results: list[dict] = []
+    errors: list[dict] = []
+    filename_valid_count = 0
+    filename_invalid_count = 0
+    videos_with_flashes = 0
+    videos_with_blanks = 0
+    videos_with_bars = 0
+    videos_with_ngang_err = 0
+    videos_clean_count = 0
+
+    for video, report, err in ordered_reports:
+        rel_path = str(video.relative_to(resolved_dir))
+        if err is not None or report is None:
+            errors.append({"video_path": str(video), "relative_path": rel_path, "error": err or "Unknown error"})
+            continue
+
+        flags = extract_qc_flags(report)
+        fn_check = report.get("filename_check") or {}
+        placement = report.get("folder_placement") or {}
+        audio = report.get("audio") or {}
+        has_flashes = bool(report.get("boundary_flash_events"))
+        has_blanks = bool(report.get("blank_frame_ranges"))
+        has_bars = bool((report.get("letterbox") or {}).get("present") or (report.get("pillarbox") or {}).get("present"))
+
+        if fn_check.get("valid", True):
+            filename_valid_count += 1
+        else:
+            filename_invalid_count += 1
+        if has_flashes:
+            videos_with_flashes += 1
+        if has_blanks:
+            videos_with_blanks += 1
+        if has_bars:
+            videos_with_bars += 1
+        if not placement.get("ngang_rule_ok", True):
+            videos_with_ngang_err += 1
+        if not flags:
+            videos_clean_count += 1
+
+        per_file_json_path: str | None = None
+        if per_video_out_dir is not None:
+            safe_rel = rel_path.replace("\\", "__").replace("/", "__")
+            target_json = per_video_out_dir / f"{Path(safe_rel).stem}.forensic_qc.json"
+            write_report(target_json, json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2) + "\n")
+            per_file_json_path = str(target_json)
+
+        results.append({
+            "video_path": str(video),
+            "relative_path": rel_path,
+            "filename": video.name,
+            "filename_valid": bool(fn_check.get("valid", False)),
+            "filename_issues": fn_check.get("issues", []),
+            "suggested_filename": fn_check.get("suggested_filename"),
+            "orientation": placement.get("orientation"),
+            "ngang_rule_ok": bool(placement.get("ngang_rule_ok", True)),
+            "width": report.get("width"),
+            "height": report.get("height"),
+            "fps": report.get("fps"),
+            "video_duration_s": report.get("video_duration_s"),
+            "av_delta_s": report.get("av_delta_s"),
+            "audio_status": audio.get("status"),
+            "integrated_lufs": audio.get("integrated_lufs"),
+            "true_peak_dbtp": audio.get("true_peak_dbtp"),
+            "blank_frame_ranges_count": len(report.get("blank_frame_ranges") or []),
+            "boundary_flash_count": len(report.get("boundary_flash_frames") or []),
+            "letterbox_present": bool((report.get("letterbox") or {}).get("present")),
+            "pillarbox_present": bool((report.get("pillarbox") or {}).get("present")),
+            "flags": flags,
+            "per_video_report_json": per_file_json_path,
+            "report": report,
+        })
+
+    return {
+        "schema_version": 7,
+        "mode": "batch_dir",
+        "batch_dir": str(resolved_dir),
+        "scanned_at": datetime.datetime.now().isoformat(timespec="seconds"),
+        "expected_brand": resolve_brand_prefix(expected_brand),
+        "recursive": recursive,
+        "total_videos": len(videos),
+        "analyzed_ok": len(results),
+        "failed_count": len(errors),
+        "summary": {
+            "filename_valid_count": filename_valid_count,
+            "filename_invalid_count": filename_invalid_count,
+            "videos_with_boundary_flashes": videos_with_flashes,
+            "videos_with_blank_frames": videos_with_blanks,
+            "videos_with_bars": videos_with_bars,
+            "videos_with_ngang_mismatch": videos_with_ngang_err,
+            "videos_clean_zero_flags": videos_clean_count,
+        },
+        "results": results,
+        "errors": errors,
     }
 
 
@@ -434,6 +881,73 @@ def self_test() -> None:
     summary = "I: -99 LUFS\nSummary:\n  Integrated loudness:\n    I: -14.0 LUFS\n  True peak:\n    Peak: -1.2 dBFS\n"
     assert parse_loudness(summary) == {"status": "measured", "integrated_lufs": -14.0, "true_peak_dbtp": -1.2}
     assert parse_loudness(summary.replace("-1.2", "-inf"))["true_peak_dbtp"] is None
+
+    # Kiểm thử validate_final_filename (<YYMMDD> <Brand> <tên tiếng Việt có dấu> final.mp4)
+    assert validate_final_filename(Path("261128 HTPM 5 sản phẩm tuổi 25 final.mp4"))["valid"] is True
+    assert validate_final_filename(Path("261128 Việt Hàn tầm soát sức khỏe tổng quát final.mp4"), expected_brand="Việt Hàn")["valid"] is True
+    assert validate_final_filename(Path("261128 Salon phục hồi tóc chuẩn 5 sao final.mp4"))["valid"] is True
+    assert validate_final_filename(Path("261128 Feel Chicken gà rán giòn tan final.mp4"))["valid"] is True
+
+    bad_underscore = validate_final_filename(Path("HTPM_5_SAN_PHAM_FINAL.mp4"))
+    assert bad_underscore["valid"] is False
+    bad_date = validate_final_filename(Path("261345 HTPM sai ngày lịch final.mp4"))
+    assert bad_date["valid"] is False
+    bad_ascii = validate_final_filename(Path("261128 HTPM 5 san pham tuoi 25 final.mp4"))
+    assert bad_ascii["valid"] is False and any(i["code"] == "FILENAME_NO_VIETNAMESE_DIACRITICS" for i in bad_ascii["issues"])
+    bad_caps = validate_final_filename(Path("261128 HTPM NGỌC LONG HOÀN final.mp4"))
+    assert bad_caps["valid"] is False and any(i["code"] == "FILENAME_ALL_CAPS_TITLE" for i in bad_caps["issues"])
+
+    # Kiểm thử phân luồng thư mục Ngang\ & chế độ --batch-dir trên thư mục tạm
+    with tempfile.TemporaryDirectory() as tmpdir:
+        root = Path(tmpdir)
+        ngang = root / "Ngang"
+        ngang.mkdir()
+        v1 = root / "261128 HTPM 5 sản phẩm tuổi 25 final.mp4"
+        v2 = ngang / "261128 HTPM hành trình chăm sóc sức khỏe final.mp4"
+        v3 = root / "HTPM_BAD_NAME_FINAL.mp4"
+        for p in (v1, v2, v3):
+            p.write_bytes(b"")
+
+        found_all = discover_batch_videos(root, recursive=True)
+        assert len(found_all) == 3
+        found_top = discover_batch_videos(root, recursive=False)
+        assert len(found_top) == 2
+
+        def fake_analyzer(p: Path) -> dict:
+            is_horiz = p.parent.name == "Ngang"
+            w, h = (1920, 1080) if is_horiz else (1080, 1920)
+            has_flash = p.name.startswith("HTPM_BAD")
+            return {
+                "schema_version": 6,
+                "video_path": str(p),
+                "filename_check": validate_final_filename(p, expected_brand="HTPM"),
+                "folder_placement": check_folder_placement(p, w, h),
+                "width": w,
+                "height": h,
+                "fps": 30.0,
+                "video_duration_s": 30.0,
+                "av_delta_s": 0.01,
+                "audio": {"status": "measured", "integrated_lufs": -14.0, "true_peak_dbtp": -1.2},
+                "letterbox": {"present": False, "top": [], "bottom": []},
+                "pillarbox": {"present": False, "left": [], "right": []},
+                "blank_frame_ranges": [{"kind": "black", "start_frame": 5, "end_frame": 5, "duration_s": 0.033}] if has_flash else [],
+                "boundary_flash_frames": [5] if has_flash else [],
+                "boundary_flash_events": [{"kind": "black", "start_frame": 5, "end_frame": 5, "duration_s": 0.033}] if has_flash else [],
+            }
+
+        out_per_file = root / "qc_out"
+        batch_rep = analyze_batch(
+            root, expected_brand="HTPM", recursive=True, workers=2,
+            per_video_out_dir=out_per_file, analyzer_fn=fake_analyzer,
+        )
+        assert batch_rep["total_videos"] == 3
+        assert batch_rep["analyzed_ok"] == 3
+        assert batch_rep["summary"]["filename_valid_count"] == 2
+        assert batch_rep["summary"]["filename_invalid_count"] == 1
+        assert batch_rep["summary"]["videos_with_boundary_flashes"] == 1
+        assert batch_rep["summary"]["videos_clean_zero_flags"] == 2
+        assert len(list(out_per_file.glob("*.forensic_qc.json"))) == 3
+
     print("SELF_TEST_OK")
 
 
@@ -441,14 +955,55 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--video", type=Path, help="Tệp MP4 cần kiểm duyệt.")
-    source.add_argument("--self-test", action="store_true", help="Kiểm tra bằng mảng NumPy giả lập.")
-    parser.add_argument("--json-out", type=Path, help="Tệp UTF-8 nhận báo cáo. Mặc định in ra stdout.")
+    source.add_argument("--batch-dir", type=Path, help="Thư mục chứa 5–10+ video Final cần quét hàng loạt trong 1 lệnh.")
+    source.add_argument("--self-test", action="store_true", help="Kiểm tra bằng mảng NumPy giả lập và batch/filename test.")
+    parser.add_argument("--json-out", type=Path, help="Tệp UTF-8 nhận báo cáo JSON. Mặc định in ra stdout.")
+    parser.add_argument("--out-dir", type=Path, help="Thư mục lưu báo cáo JSON lẻ cho từng video khi chạy --batch-dir.")
+    parser.add_argument("--brand", type=str, default=None, help="Mã thương hiệu kỳ vọng (HTPM, AVPM, Việt Hàn, Salon, BĐS...) để kiểm chuẩn tên file.")
+    parser.add_argument("--no-recursive", action="store_true", help="Chỉ quét lớp thư mục đầu tiên trong --batch-dir (không quét Ngang\\).")
+    parser.add_argument("--workers", type=int, default=min(4, max(1, os.cpu_count() or 2)), help="Số luồng song song khi chạy --batch-dir (mặc định 2–4).")
+    parser.add_argument("--strict", action="store_true", help="Trả mã thoát 2 nếu phát hiện lỗi tên file, nháy frame, frame đen, viền thừa hoặc sai Ngang\\.")
     args = parser.parse_args()
+
     if args.self_test:
-        if args.json_out:
-            parser.error("--json-out dùng cùng --video.")
+        if args.json_out or args.out_dir:
+            parser.error("--json-out / --out-dir không dùng cùng --self-test.")
         self_test()
         return 0
+
+    if args.batch_dir:
+        try:
+            batch_dir = args.batch_dir.resolve(strict=True)
+            if not batch_dir.is_dir():
+                raise ValueError(f"Đường dẫn --batch-dir không phải thư mục: {batch_dir}")
+            report = analyze_batch(
+                batch_dir=batch_dir,
+                expected_brand=args.brand,
+                recursive=not args.no_recursive,
+                workers=args.workers,
+                per_video_out_dir=args.out_dir.resolve() if args.out_dir else None,
+            )
+            payload = json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2) + "\n"
+            if args.json_out:
+                write_report(args.json_out.resolve(), payload)
+                s = report["summary"]
+                print(
+                    f"BATCH_QC_DONE dir={batch_dir} total={report['total_videos']} "
+                    f"ok={report['analyzed_ok']} err={report['failed_count']} "
+                    f"clean={s['videos_clean_zero_flags']} bad_name={s['filename_invalid_count']} "
+                    f"flashes={s['videos_with_boundary_flashes']} blanks={s['videos_with_blank_frames']} "
+                    f"json={args.json_out.resolve()}"
+                )
+            else:
+                sys.stdout.write(payload)
+            if report["failed_count"] > 0:
+                return 1
+            if args.strict and report["summary"]["videos_clean_zero_flags"] < report["analyzed_ok"]:
+                return 2
+            return 0
+        except (OSError, ValueError, RuntimeError, cv2.error) as error:
+            print(f"FORENSIC_QC_ERROR: {error}", file=sys.stderr)
+            return 1
 
     try:
         video = args.video.resolve(strict=True)
@@ -456,12 +1011,14 @@ def main() -> int:
             raise ValueError(f"Đường dẫn video không phải tệp: {video}")
         if args.json_out and args.json_out.exists() and args.json_out.samefile(video):
             raise ValueError("--json-out trùng tệp video.")
-        report = analyze(video)
+        report = analyze(video, expected_brand=args.brand)
         payload = json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2) + "\n"
         if args.json_out:
             write_report(args.json_out, payload)
         else:
             sys.stdout.write(payload)
+        if args.strict and extract_qc_flags(report):
+            return 2
     except (OSError, ValueError, RuntimeError, cv2.error) as error:
         print(f"FORENSIC_QC_ERROR: {error}", file=sys.stderr)
         return 1

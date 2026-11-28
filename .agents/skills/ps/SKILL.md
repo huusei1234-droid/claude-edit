@@ -110,3 +110,21 @@ for the task or a part of it — work by the general rules above and say so.
 - `command_unavailable` → document state (locked layer, group, a single layer to merge), not a version problem → `ps_get_layers`, change the target. `user_cancelled` → Photoshop refused or the user cancelled → `ps_get_state`.
 - `generative_unavailable` / `generative_credits_exhausted` / `version_unsupported` → degrade: `content_aware_fill`, `recipe remove_distraction`, `image_stack`, a manual composite; or hand the step to the UI.
 - "Success" but no visible change → re-read; Action Manager can answer `ok` without acting (why perspective goes through `distort_layer`, never a `quadrilateral` script).
+
+## 7. Công Cụ V7 (`scripts/ps_mcp_recipe_generator.py`)
+
+Sinh sẵn chuỗi payload JSON chuẩn cho `ps_batch` / `ps_recipe` / `ps_execute_script` / `ps_save_document` của **Photoshop-MCP-IMT** (Python 3.11 UTF-8), tự động chặn thao tác cấm (`close_document`, `flatten_image`, `merge_*`) để **không bao giờ đóng hoặc ghi đè tài liệu đang mở của người dùng**, gắn hồ sơ màu `sRGB IEC61966-2.1` và xuất bản sao `.PSD` đa tầng kèm ảnh kiểm tra `_preview.png`.
+
+| Recipe (`--recipe`) | Chức năng chính |
+|---|---|
+| `select-and-harmonize` | Gọi `ps_recipe remove_background`, đặt ảnh sản phẩm thật (`--sku-cutout`), `rasterize_layer` -> checkpoint trước khi hỏi người dùng chạy Harmonize (UI, tốn credit) kèm phương án dự phòng UXP / 0-credit. |
+| `commercial-poster-4layer` | Tạo tab poster mới 4 tầng đặt tên chuẩn (`01_BG_PLATE`, `02_SKU_CUTOUT_REAL`, `03_LIGHT_SHADOW`, `04_HEADLINE`), tự căn hộp chữ vào vùng an toàn 9:16 TikTok × Reels (`X: 54..884`, `Y: 248..1545`). |
+| `eye-safe-retouch` | Chạy `enhance_portrait` mức nhẹ (kẹp opacity `22–28%`), tạo vùng chọn mở rộng phủ chân mày + bọng mắt cười (`--eye-box`), lưu kênh `eye_socket_guard`, đảo vùng chọn gắn Layer Mask giữ nguyên 100% đôi mắt. |
+
+```powershell
+# Sinh payload JSON cho một công thức
+C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe -X utf8 "C:\AI\full studio\.agents\skills\ps\scripts\ps_mcp_recipe_generator.py" --recipe eye-safe-retouch --doc-size 3000x4000 --eye-box 900,1500,1350,1700 --eye-box 1650,1500,2100,1700 --out-json retouch_plan.json
+
+# Tự kiểm thử nội bộ (in SELF_TEST_OK)
+C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe -X utf8 "C:\AI\full studio\.agents\skills\ps\scripts\ps_mcp_recipe_generator.py" --self-test
+```

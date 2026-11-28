@@ -171,3 +171,25 @@ The review of :codex-file-citation{path="/absolute/path/review.pdf" purpose="sou
 ### Additional Citation Guidance
 
 For PDF Q&A, inspect complete relevant pages and preserve material headings, table/figure labels, footnotes, sources, and sample sizes. PDF citations support only plain file citations; do not add `artifact_kind`, `page_number`, or other locators.
+
+---
+
+## Công Cụ Studio V7
+
+### `scripts/qc_certificate_pdf_exporter.py` — Xuất Biên Bản Nghiệm Thu Chất Lượng Video Chuẩn A4 (`.pdf`)
+Công cụ dòng lệnh Python 3.11 (UTF-8) đọc trực tiếp chứng nhận `<final.mp4>.qc_pass.json` (và tự động bổ sung thông số chi tiết từ `<final.mp4>.qc_audit.json` nếu có trong cùng thư mục) do trạm kiểm duyệt `video-qc-gate` phát hành, xuất ra **Biên Bản Nghiệm Thu Chất Lượng Video** chuẩn khổ A4 (`595.28 × 841.89 pt`) phong cách Agency cao cấp (Navy — Champagne Gold — con dấu `ĐẠT • QC PASS` / `KHÔNG ĐẠT`):
+- **Đầy đủ hạng mục nghiệm thu**: Thông tin định danh tệp, dung lượng, dấu vân tay khóa cứng `SHA-256`, 4 thẻ KPI nổi bật (`LUFS`, `Độ phân giải/FPS`, `Đồng bộ A/V`, `Tổng số cú cắt`), bảng 8 tiêu chí kỹ thuật & thị giác độc lập, khung nhận xét chi tiết của `video-qc-auditor` và khung chữ ký 2 bên bàn giao.
+- **Kiến trúc 3 tầng đảm bảo 100% xuất `.pdf` hợp lệ**:
+  1. `reportlab`: Vector PDF bản địa kèm nhúng TrueType tiếng Việt khi môi trường có `reportlab`.
+  2. `pillow-pdf14`: Bộ đóng gói PDF 1.4 thuần Python kết hợp kết xuất A4 200 DPI sắc nét 100% dấu tiếng Việt (kèm lớp text ẩn tìm kiếm và `/Info` UTF-16BE) khi thiếu `reportlab`.
+  3. `stdlib-pdf14`: Bộ xuất PDF 1.4 vector thuần Python 100% không phụ thuộc thư viện ngoài (`FlateDecode` + bảng `xref` chính xác từng byte).
+
+**Lệnh sử dụng nhanh:**
+```powershell
+# Chạy tự kiểm thử (xác minh cấu trúc PDF 1.4 & từng byte offset bảng xref)
+& "C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe" -X utf8 "C:\AI\full studio\.agents\skills\openai-pdf\scripts\qc_certificate_pdf_exporter.py" --self-test
+
+# Xuất Biên Bản Nghiệm Thu từ chứng nhận .qc_pass.json của video Final
+& "C:\Users\001\AppData\Local\Programs\Python\Python311\python.exe" -X utf8 "C:\AI\full studio\.agents\skills\openai-pdf\scripts\qc_certificate_pdf_exporter.py" --qc-pass-json "261128 HTPM final.mp4.qc_pass.json" --out-pdf "261128 HTPM Bien Ban Nghiem Thu QC.pdf"
+```
+
