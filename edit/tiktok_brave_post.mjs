@@ -116,7 +116,7 @@ function loadMergedDailyState() {
 
   for (const c of candidates) {
     const cDate = c.dailyDate || (c.lastPostedAt ? getVnDateStr(c.lastPostedAt) : "");
-    const cFiles = Array.isArray(c.filesToday) ? c.filesToday : c.file && cDate === today ? [c.file] : [];
+    const cFiles = cDate === today ? (Array.isArray(c.filesToday) ? c.filesToday : c.file ? [c.file] : []) : [];
     const cCount = cDate === today ? Math.max(Number(c.dailyCount || 0), cFiles.length) : 0;
     if (cCount > best.dailyCount || ((c.lastPostedAt || 0) > (best.lastPostedAt || 0) && cCount >= best.dailyCount)) {
       best = {
