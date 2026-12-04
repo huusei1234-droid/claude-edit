@@ -1,0 +1,20 @@
+---
+name: "studio-cinema-pharma-ads"
+description: "Phim AI K4 (ChatGPT→Gemini u/0..u/9→Flow), HTPM K6, AVPM (Bước 0 Zalo/FB, Chị Hậu, 0% Bling), 16 ngành thương mại, Kịch bản 3-Hook/5-Hồi & Ads/TPBS."
+---
+
+# Trụ Cột #2 — Phim AI, Dược Phẩm (HTPM/AVPM/16 Khoa), 16 Ngành Thương Mại & Viral Ads (`64` mô-đun)
+
+## Quy Tắc Cốt Lõi
+- **Phim AI 4 Tầng:** Ảnh mặc định **ChatGPT Plus** (dự án `HTPM`, xóa chat tạm sau khi tải); Video chạy sạch **Gemini Web Pro (`u/0..u/9`)** trước rồi mới sang **Google Flow (`Thành phần <=3 refs`) → Muse**; chạy song song `2–5` tab Brave `:9333` (`createBackgroundPage`); cấm nhắc hộp/chai khi thiếu `SKU_REF`; đan xen `25%–35%` cảnh Toàn/Trung-Toàn + đủ hành động vật lý nhân quả.
+- **AVPM (An Vượng):** Bắt buộc **Bước 0** quét chỉ đọc 5 nhóm Zalo + FB Group Droppii; `0% Bling`; nhân vật **Chị Hậu** đa style mỗi video; nhịp `1.8s–2.7s`; đủ 4 bước pha chế; bối cảnh đời thường.
+- **HTPM & Ads/TPBS:** Khóa `SP_*_CUTOUT.png`, lưu phẳng K6; lọc 100% từ cấm Nghị định 15/2018 & Personal Attributes; Giỏ Hàng Vàng TikTok Shop giữ `Y <= 1460px`; kênh `Nhà Có Bé` đặt tên file bằng đúng caption tự nhiên (không `YYMMDD`/brand/`final`).
+
+## Toàn Bộ 64 Mô-Đun (`.agents/skills_modules/<slug>/`)
+- **Phim AI & 3D:** `phim-ai-flow-prompt`, `k4-chuyen-trong-nha-director`, `ai-video-account-rotator`, `infinite-canvas-parallel-studio`, `sora-veo-cinematic-director`, `blender-3d-ai-cinema`, `short-drama-cliffhanger-series-planner`
+- **HTPM, AVPM & 16 Chuyên Khoa Sức Khỏe:** `htpm-k6-master-producer`, `an-vuong-daily-autopilot`, `viet-han-video-ban-hang`, `pharmaceutical-ad-compliance-vn`, `vietnam-traditional-herbal-storytelling`, `pharmacy-counter-otc-posm-display-studio`, `bone-joint-calcium-senior-care-director`, `cardiovascular-blood-flow-omega3-coq10-director`, `dental-orthodontic-smile-journey-studio`, `derma-cosmetic-cellular-3d-visualizer`, `digestive-stomach-reflux-visual-director`, `eye-vision-blue-light-lutein-care-director`, `hair-loss-scalp-follicle-recovery-studio`, `immune-respiratory-throat-seasonal-shield`, `liver-detox-cooling-herbal-tea-director`, `maternal-postpartum-wellness-content-guard`, `medical-clinic-patient-journey-director`, `men-vitality-urology-discreet-marketing`, `metabolic-blood-sugar-weight-balance-director`, `pediatric-family-nutrition-compliance-guard`, `senior-memory-brain-circulation-director`, `sleep-stress-neuro-relaxation-wellness`
+- **16 Ngành Thương Mại:** `salon-fnb-bds-brand-factory`, `luxury-interior-architecture-film-studio`, `fnb-culinary-macro-tvc-director`, `coffee-tea-bakery-artisan-beverage-reels`, `beauty-salon-hair-color-balayage-tvc`, `spa-aesthetic-skin-clinic-tvc-director`, `vietnam-hospitality-resort-hotel-tvc`, `automotive-showroom-delivery-film-director`, `fashion-lookbook-editorial-reels-studio`, `wedding-bridal-jewelry-luxury-film-director`, `fitness-gym-protein-nutrition-reels`, `pet-care-vet-clinic-and-nutrition-reels`, `kids-education-english-center-enrollment-reels`, `b2b-corporate-profile-and-factory-pitch-film`, `brand-documentary-anniversary-film-director`, `franchise-chain-store-grand-opening-director`, `recruitment-employer-branding-culture-reels`
+- **Viral Ads, KOC/UGC & TMĐT:** `viral-3hook-script-architect`, `tiktok-reels-shorts-algorithm-hook`, `tiktok-shop-gmvmx-conversion-engine`, `shopee-lazada-ecommerce-video-studio`, `facebook-reels-andromeda-ads-architect`, `flash-sale-livestream-countdown-promo-engine`, `agency-ad-account-appeal-and-policy-shield`, `before-after-compliant-transformation-studio`, `koc-kol-booking-and-review-director`, `ugc-testimonial-customer-story-director`, `pharma-clinic-comment-seeding-and-faq`, `crisis-pr-brand-trust-shield-director`, `vietnam-seasonal-mega-campaign-engine`, `multi-platform-publish-matrix`, `customer-retention-crm-video-gift-card`, `youtube-community-zalo-oa-broadcast-repurposer`, `personal-brand-founder-ceo-architect`, `b2b-distributor-dealer-recruitment-video`
+
+## Tra Cứu Nhanh Mọi Script
+`python -X utf8 ".agents/skills_modules/find_skill.py" "<từ khóa>" --pillar studio-cinema-pharma-ads`
